@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#111;color:#fff;font-family:"Noto Sans JP","Yu Gothic",sans-serif}
+.top{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;background:#1f4a3c;font-size:14px}.top input{width:90px;padding:4px;border-radius:4px;border:0}
+#cam{position:relative;width:100%;height:42vh;background:#000;overflow:hidden}#v{width:100%;height:100%;object-fit:cover}
+#frame{position:absolute;left:50%;top:50%;width:60%;max-width:240px;aspect-ratio:1;transform:translate(-50%,-50%);border:4px solid #8f8;border-radius:14px;box-shadow:0 0 0 999px #0005}
+#msg{position:absolute;left:0;right:0;bottom:6px;text-align:center;font-size:13px;color:#ddd}
+#res{margin:10px;border-radius:14px;padding:14px;text-align:center;background:#222;min-height:150px;color:#20241c}
+#res.ok{background:#e1f0e6;border:4px solid #1e8f5e}#res.dup{background:#fff3cd;border:4px solid #d9a400}#res.nf{background:#fde2e1;border:4px solid #c0392b}#res.idle{background:#222;color:#aaa;border:0}
+.a{font-size:14px}.b{font-size:60px;font-weight:700;color:#1f4a3c;line-height:1.05}.d{font-size:26px;font-weight:700}.e{font-size:14px;color:#444}.m{font-size:16px;font-weight:700;color:#b03a00;margin-top:4px}
+.man{display:flex;gap:6px;margin:0 10px 10px}.man input{flex:1;font-size:16px;padding:10px;border-radius:8px;border:0}.man button{font-size:15px;padding:10px 14px;border:0;border-radius:8px;background:#1f4a3c;color:#fff}
+#cands{margin:0 10px 20px}.cand{background:#fff;color:#20241c;border-radius:8px;padding:8px 10px;margin:4px 0;font-size:14px}.cand button{margin-top:4px;padding:6px 12px;border:0;border-radius:6px;background:#1f4a3c;color:#fff}
+</style></head><body>
+<div class="top"><b>受付（読み取り）</b><span>端末名 <input id="dev" value="スマホ"></span></div>
+<div id="cam"><video id="v" playsinline muted></video><div id="frame"></div><div id="msg">カメラを準備しています…</div></div>
+<div id="res" class="idle"><div class="e" style="color:#aaa">招待状のQRを、枠の中に入れてください</div></div>
+<div class="man"><input id="q" placeholder="QRが読めない方：氏名・IDで検索"><button onclick="doSearch()">検索</button></div><div id="cands"></div>
+<canvas id="cv" style="display:none"></canvas>
+<script>
+function $(i){return document.getElementById(i)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+try{var d0=localStorage.getItem('tcc_dev2');if(d0)$('dev').value=d0}catch(e){}
+$('dev').addEventListener('change',function(){try{localStorage.setItem('tcc_dev2',this.value)}catch(e){}});
+var EXEC=(new URLSearchParams(location.search).get('e'))||'';try{if(EXEC)localStorage.setItem('tcc_exec',EXEC);else EXEC=localStorage.getItem('tcc_exec')||''}catch(x){}
+function run(fn,args,ok,ng){fetch(EXEC+'?api='+fn+'&args='+encodeURIComponent(JSON.stringify(args))).then(function(r){return r.json()}).then(function(j){if(j&&j.error){throw 0}ok(j)}).catch(function(){(ng||function(){})()})}
+var ac;function beep(f,d){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();var o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.2;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+function buzz(p){try{navigator.vibrate&&navigator.vibrate(p)}catch(e){}}
+function show(r){var el=$('res'),h='';
+ if(r.status==='ok'){el.className='ok';h='<div class="a">受付完了</div><div class="b">卓 '+esc(r.table||'未定')+'</div><div class="d">'+esc(r.name)+' 様</div><div class="e">'+esc(r.n)+'名様'+(r.comp?'（'+esc(r.comp)+' 様）':'')+'　'+esc(r.type)+'</div>'+(r.also&&r.also.length?'<div class="e">同時に受付：'+esc(r.also.join('、'))+'</div>':'')+(r.memo?'<div class="m">'+esc(r.memo)+'</div>':'');beep(880,.12);buzz(80)}
+ else if(r.status==='dup'){el.className='dup';h='<div class="d">すでに受付済み</div><div class="b">卓 '+esc(r.table||'未定')+'</div><div class="d">'+esc(r.name)+' 様</div><div class="e">'+esc(r.time)+'（'+esc(r.dev)+'）</div>';beep(440,.25);buzz([80,60,80])}
+ else if(r.status==='q'){el.className='dup';h='<div class="d">通信できません</div><div class="e">電波のよい場所で、もう一度読み取ってください</div>';beep(300,.3)}
+ else{el.className='nf';h='<div class="d">該当なし</div><div class="e">'+esc(r.note)+'</div><div class="e">下の検索で氏名から探してください</div>';beep(220,.4);buzz(300)}
+ el.innerHTML=h}
+var last='',lastT=0,busy=false;
+function onCode(data){var now=Date.now();if(busy||(data===last&&now-lastT<6000))return;last=data;lastT=now;busy=true;
+ run('checkIn',[data,$('dev').value||'スマホ'],function(r){busy=false;show(r)},function(){busy=false;show({status:'q'})})}
+function doSearch(){run('search',[$('q').value],function(L){$('cands').innerHTML=L.map(function(r){return '<div class="cand"><b>'+esc(r.name)+'</b>'+(r.comp?' ／ '+esc(r.comp):'')+'<br>卓'+esc(r.table||'未定')+'　'+esc(r.n)+'名　'+esc(r.type)+(r.arr?'　<b style="color:#1e8f5e">受付済み</b>':'')+(r.note?'<br><b style="color:#b03a00">'+esc(r.note)+'</b>':'')+(r.arr?'':'<br><button onclick="manual('+r.row+')">受付する</button>')+'</div>'}).join('')||'<div class="cand">見つかりません</div>'})}
+function manual(row){run('checkInRow',[row,$('dev').value||'スマホ'],function(r){show(r);$('cands').innerHTML='';$('q').value=''})}
+$('q').addEventListener('keydown',function(e){if(e.key==='Enter')doSearch()});
+// カメラ
+var v=$('v'),cv=$('cv'),cx=cv.getContext('2d',{willReadFrequently:true});
+function loop(){if(v.readyState>=2&&window.jsQR){var w=v.videoWidth,h=v.videoHeight,s=Math.min(1,640/w);cv.width=w*s;cv.height=h*s;cx.drawImage(v,0,0,cv.width,cv.height);
+ var im=cx.getImageData(0,0,cv.width,cv.height),c=jsQR(im.data,im.width,im.height,{inversionAttempts:'dontInvert'});if(c&&c.data)onCode(c.data)}
+ setTimeout(function(){requestAnimationFrame(loop)},120)}
+if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('msg').textContent='このブラウザではカメラを使えません。下の検索をご利用ください'}
+else navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false}).then(function(st){v.srcObject=st;v.play();$('msg').textContent='QRを枠に入れると自動で受付します';loop()}).catch(function(e){$('msg').textContent='カメラを使えません（'+(e&&e.name||'')+'）。カメラの許可と、別のブラウザ(Chrome/Safari)での表示をご確認ください'});
+</script></body></html>
