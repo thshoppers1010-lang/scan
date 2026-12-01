@@ -42,13 +42,19 @@ $('q').addEventListener('keydown',function(e){if(e.key==='Enter')doSearch()});
 // カメラ
 var v=$('v'),cv=$('cv'),cx=cv.getContext('2d',{willReadFrequently:true});
 var bd=null,fr=0;try{if(window.BarcodeDetector)bd=new BarcodeDetector({formats:['qr_code']})}catch(e){}
-function loop(){fr++;var next=function(){setTimeout(function(){requestAnimationFrame(loop)},bd?80:150)};
+function loop(){fr++;if(fr%5==0){var d=$('dbg');if(!d){d=document.createElement('div');d.id='dbg';d.style.cssText='position:fixed;left:0;bottom:0;right:0;font-size:11px;color:#9f9;background:#000a;padding:2px 6px;z-index:9';document.body.appendChild(d)}d.textContent='v4 '+(bd?'BD':'jsQR'+(window.jsQR?'':'(未読込)'))+' 映像'+v.videoWidth+'x'+v.videoHeight+' 回'+fr}var next=function(){setTimeout(function(){requestAnimationFrame(loop)},bd?80:220)};
  if(v.readyState>=2){var w=v.videoWidth,h=v.videoHeight;
   if(bd){bd.detect(v).then(function(r){if(r&&r.length&&r[0].rawValue)onCode(r[0].rawValue);next()}).catch(function(){next()});return}
-  if(window.jsQR){var s=Math.min(1,1280/w);cv.width=w*s;cv.height=h*s;cx.drawImage(v,0,0,cv.width,cv.height);
+  if(window.jsQR){var s=Math.min(1,1920/w);cv.width=w*s;cv.height=h*s;cx.drawImage(v,0,0,cv.width,cv.height);
    var im=cx.getImageData(0,0,cv.width,cv.height),c=jsQR(im.data,im.width,im.height,{inversionAttempts:'attemptBoth'});if(c&&c.data)onCode(c.data)}
   else if(fr%20==1){$('msg').textContent='読み取り部品を読み込めません。電波を確認して再読み込みしてください'}}
  next()}
 if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('msg').textContent='このブラウザではカメラを使えません。下の検索をご利用ください'}
-else navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false}).then(function(st){v.srcObject=st;v.play();$('msg').textContent='QRを枠に入れると自動で受付します';loop()}).catch(function(e){$('msg').textContent='カメラを使えません（'+(e&&e.name||'')+'）。カメラの許可と、別のブラウザ(Chrome/Safari)での表示をご確認ください'});
+else navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false}).then(function(st){v.srcObject=st;v.play();$('msg').textContent='QRを枠に入れると自動で受付します';loop()}).catch(function(e){$('msg').textContent='カメラを使えません（'+(e&&e.name||'')+'）。カメラの許可と、別のブラウザ(Chrome/Safari)での表示をご確認ください'});
+</script><div style="padding:0 10px 14px"><label style="display:block;text-align:center;padding:12px;border-radius:10px;background:#2a2a2a;color:#fff;font-size:15px">写真で読み取る（動画で読めないとき）<input id="photo" type="file" accept="image/*" capture="environment" style="display:none"></label></div>
+<script>
+document.getElementById('photo').addEventListener('change',function(e){var f=e.target.files&&e.target.files[0];if(!f)return;var img=new Image();img.onload=function(){
+ var best=null,scales=[1,0.7,0.5,0.35];for(var i=0;i<scales.length&&!best;i++){var w=Math.round(Math.min(img.width,3000)*scales[i]),h=Math.round(img.height*(w/img.width));var c=document.createElement('canvas');c.width=w;c.height=h;var x=c.getContext('2d');x.drawImage(img,0,0,w,h);var d=x.getImageData(0,0,w,h);var r=window.jsQR&&jsQR(d.data,w,h,{inversionAttempts:'attemptBoth'});if(r&&r.data)best=r.data}
+ if(best)onCode(best);else{document.getElementById('res').className='nf';document.getElementById('res').innerHTML='<div class="d">QRを読み取れませんでした</div><div class="e">QRを大きく・ピントを合わせて、もう一度撮影してください</div>'}
+ e.target.value=''};img.src=URL.createObjectURL(f)});
 </script></body></html>
