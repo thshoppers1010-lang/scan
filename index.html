@@ -41,9 +41,14 @@ function manual(row){run('checkInRow',[row,$('dev').value||'スマホ'],function
 $('q').addEventListener('keydown',function(e){if(e.key==='Enter')doSearch()});
 // カメラ
 var v=$('v'),cv=$('cv'),cx=cv.getContext('2d',{willReadFrequently:true});
-function loop(){if(v.readyState>=2&&window.jsQR){var w=v.videoWidth,h=v.videoHeight,s=Math.min(1,640/w);cv.width=w*s;cv.height=h*s;cx.drawImage(v,0,0,cv.width,cv.height);
- var im=cx.getImageData(0,0,cv.width,cv.height),c=jsQR(im.data,im.width,im.height,{inversionAttempts:'dontInvert'});if(c&&c.data)onCode(c.data)}
- setTimeout(function(){requestAnimationFrame(loop)},120)}
+var bd=null,fr=0;try{if(window.BarcodeDetector)bd=new BarcodeDetector({formats:['qr_code']})}catch(e){}
+function loop(){fr++;var next=function(){setTimeout(function(){requestAnimationFrame(loop)},bd?80:150)};
+ if(v.readyState>=2){var w=v.videoWidth,h=v.videoHeight;
+  if(bd){bd.detect(v).then(function(r){if(r&&r.length&&r[0].rawValue)onCode(r[0].rawValue);next()}).catch(function(){next()});return}
+  if(window.jsQR){var s=Math.min(1,1280/w);cv.width=w*s;cv.height=h*s;cx.drawImage(v,0,0,cv.width,cv.height);
+   var im=cx.getImageData(0,0,cv.width,cv.height),c=jsQR(im.data,im.width,im.height,{inversionAttempts:'attemptBoth'});if(c&&c.data)onCode(c.data)}
+  else if(fr%20==1){$('msg').textContent='読み取り部品を読み込めません。電波を確認して再読み込みしてください'}}
+ next()}
 if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('msg').textContent='このブラウザではカメラを使えません。下の検索をご利用ください'}
 else navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false}).then(function(st){v.srcObject=st;v.play();$('msg').textContent='QRを枠に入れると自動で受付します';loop()}).catch(function(e){$('msg').textContent='カメラを使えません（'+(e&&e.name||'')+'）。カメラの許可と、別のブラウザ(Chrome/Safari)での表示をご確認ください'});
 </script></body></html>
